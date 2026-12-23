@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TB. GSP Sampang - POS & Stok</title>
+  <style>
+    :root {
+      --primary: #1e3a8a;
+      --primary-light: #3b82f6;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --success: #16a34a;
+      --danger: #dc2626;
+      --warning: #d97706;
+    }
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    .hidden { display: none !important; }
+    button { cursor: pointer; border: none; border-radius: 6px; padding: 8px 14px; font-weight: 600; transition: 0.2s; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-light); }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-outline { background: #fff; border: 1px solid #cbd5e1; color: var(--text); }
+    input, select, textarea { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; margin-top: 4px; font-size: 14px; }
+    .card { background: var(--card); border-radius: 10px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); margin-bottom: 16px; }
+    .topbar { background: var(--primary); color: #fff; padding: 12px 18px; display: flex; justify-content: space-between; align-items: center; }
+    .nav { display: flex; gap: 8px; padding: 10px 18px; background: #fff; border-bottom: 1px solid #e2e8f0; overflow-x: auto; }
+    .nav button { background: transparent; color: var(--muted); border-radius: 6px; white-space: nowrap; }
+    .nav button.active { background: #dbeafe; color: var(--primary); }
+    .container { max-width: 1100px; margin: 16px auto; padding: 0 14px; }
+    .grid-2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; }
+    @media(max-width: 768px){ .grid-2 { grid-template-columns: 1fr; } }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+    th { background: #f8fafc; font-weight: 600; }
+    .badge { padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; }
+    .badge-ok { background: #dcfce7; color: #166534; }
+    .badge-warn { background: #fef3c7; color: #92400e; }
+    .badge-low { background: #fee2e2; color: #991b1b; }
+    #loginView { max-width: 380px; margin: 80px auto; padding: 0 16px; }
+    @media print {
+      body * { visibility: hidden; }
+      #printArea, #printArea * { visibility: visible; }
+      #printArea { position: absolute; left: 0; top: 0; width: 58mm; font-family: monospace; font-size: 11px; padding: 4px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- HALAMAN LOGIN -->
+  <div id="loginView">
+    <div class="card">
+      <h2 style="margin:0 0 4px; color:var(--primary);">TB. GSP Sampang</h2>
+      <p style="margin:0 0 16px; font-size:13px; color:var(--muted);">Sistem Penjualan & Stok Bangunan</p>
+      <label>Username</label>
+      <input type="text" id="loginUser" placeholder="Masukkan username">
+      <label style="display:block; margin-top:10px;">Password</label>
+      <input type="password" id="loginPass" placeholder="Masukkan password">
+      <button class="btn-primary" style="width:100%; margin-top:16px;" onclick="doLogin()">Masuk</button>
+      <p id="loginErr" style="color:var(--danger); font-size:12px; margin-top:8px;"></p>
+    </div>
+  </div>
+
+  <!-- HALAMAN UTAMA -->
+  <div id="appView" class="hidden">
+    <div class="topbar">
+      <div>
+        <strong>TB. GSP (Gunung Sari Putra) Sampang</strong>
+        <div style="font-size:11px; opacity:0.85;" id="userBadge"></div>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn-outline" style="padding:5px 10px; font-size:12px;" onclick="loadAllData()">↻ Muat Ulang</button>
+        <button class="btn-danger" style="padding:5px 10px; font-size:12px;" onclick="logout()">Keluar</button>
+      </div>
+    </div>
+
+    <div class="nav">
+      <button id="tabBtn-kasir" onclick="switchTab('kasir')">🛒 Kasir</button>
+      <button id="tabBtn-stok" onclick="switchTab('stok')">📦 Stok & Barang</button>
+      <button id="tabBtn-pelanggan" onclick="switchTab('pelanggan')">👥 Pelanggan</button>
+      <button id="tabBtn-riwayat" onclick="switchTab('riwayat')">🚚 Riwayat & Pengiriman</button>
+    </div>
+
+    <div class="container">
+      <!-- TAB KASIR -->
+      <div id="tab-kasir" class="tab-content hidden">
+        <div class="grid-2">
+          <div class="card">
+            <h3 style="margin-top:0;">Pilih Barang</h3>
+            <input type="text" id="cariBarang" placeholder="Cari nama / kode barang..." oninput="renderProdukKasir()">
+            <div style="max-height:380px; overflow-y:auto; margin-top:10px;">
+              <table>
+                <thead><tr><th>Barang</th><th>Stok</th><th>Ecer</th><th></th></tr></thead>
+                <tbody id="tbProdukKasir"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3 style="margin-top:0;">Keranjang Penjualan</h3>
+            <label>Pelanggan</label>
+            <select id="pilihPelanggan" onchange="fillPelangganKasir()"></select>
+            <input type="text" id="kNama" placeholder="Nama Pelanggan / Umum" style="margin-top:6px;">
+            <input type="text" id="kWa" placeholder="No. WA (contoh: 08123456789)" style="margin-top:6px;">
+            <input type="text" id="kAlamat" placeholder="Alamat Pengiriman" style="margin-top:6px;">
+            <input type="text" id="kMaps" placeholder="Link Google Maps lokasi rumah" style="margin-top:6px;">
+
+            <table style="margin-top:12px;">
+              <thead><tr><th>Item</th><th>Qty</th><th>Subtotal</th><th></th></tr></thead>
+              <tbody id="tbKeranjang"></tbody>
+            </table>
+            <div style="text-align:right; font-size:18px; font-weight:700; margin:12px 0;" id="kTotalLabel">Total: Rp 0</div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+              <div>
+                <label>Metode Bayar</label>
+                <select id="kMetode"><option>Tunai</option><option>Transfer</option><option>Bon/Piutang</option></select>
+              </div>
+              <div>
+                <label>Pengiriman</label>
+                <select id="kKirim"><option value="Diambil">Diambil Sendiri</option><option value="Perlu Kirim">Perlu Dikirim</option></select>
+              </div>
+            </div>
+            <button class="btn-success" style="width:100%; margin-top:12px; padding:10px;" onclick="prosesCheckout()">Simpan & Cetak Nota</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB STOK & BARANG -->
+      <div id="tab-stok" class="tab-content hidden">
+        <div class="card" id="formProdukBox">
+          <h3 style="margin-top:0;">Tambah Barang Baru</h3>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px,1fr)); gap:8px;">
+            <input id="pSku" placeholder="Kode SKU">
+            <input id="pNama" placeholder="Nama Barang">
+            <input id="pKat" placeholder="Kategori (Semen/Besi/dll)">
+            <input id="pSat" placeholder="Satuan (Sak/Kg/Pcs)">
+            <input id="pModal" type="number" placeholder="Harga Modal">
+            <input id="pEcer" type="number" placeholder="Harga Ecer">
+            <input id="pGrosir" type="number" placeholder="Harga Grosir">
+            <input id="pStok" type="number" placeholder="Stok Awal">
+          </div>
+          <button class="btn-primary" style="margin-top:10px;" onclick="tambahProduk()">+ Simpan Produk</button>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-top:0;">Daftar Stok Barang</h3>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead><tr><th>SKU</th><th>Nama Barang</th><th>Satuan</th><th>Harga Ecer</th><th>Stok</th><th>Aksi</th></tr></thead>
+              <tbody id="tbStok"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB PELANGGAN -->
+      <div id="tab-pelanggan" class="tab-content hidden">
+        <div class="card">
+          <h3 style="margin-top:0;">Tambah Pelanggan</h3>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px,1fr)); gap:8px;">
+            <input id="cNama" placeholder="Nama Lengkap / Proyek">
+            <input id="cWa" placeholder="No. WhatsApp">
+            <input id="cAlamat" placeholder="Alamat Rumah / Lokasi">
+            <input id="cMaps" placeholder="Link Google Maps (Opsional)">
+          </div>
+          <button class="btn-primary" style="margin-top:10px;" onclick="tambahPelanggan()">+ Simpan Pelanggan</button>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0;">Daftar Pelanggan</h3>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead><tr><th>Nama</th><th>WhatsApp</th><th>Alamat</th><th>Lokasi</th></tr></thead>
+              <tbody id="tbPelanggan"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB RIWAYAT & PENGIRIMAN -->
+      <div id="tab-riwayat" class="tab-content hidden">
+        <div class="card">
+          <h3 style="margin-top:0;">Daftar Nota & Pengiriman</h3>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead><tr><th>No. Nota</th><th>Pelanggan</th><th>Total</th><th>Status Kirim</th><th>Aksi</th></tr></thead>
+              <tbody id="tbRiwayat"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- AREA CETAK NOTA THERMAL -->
+  <div id="printArea" class="hidden"></div>
+
+<script>
+  // ===== GANTI DENGAN WEB APP URL APPS SCRIPT ANDA =====
+  const API_URL = 'GANTI_DENGAN_WEB_APP_URL_ANDA';
+
+  let currentUser = null;
+  let storeInfo = {
+    nama: 'TB. GSP (Gunung Sari Putra) Sampang',
+    alamat: 'Sampang Utara, Sampang, Kec. Sampang, Kabupaten Cilacap, Jawa Tengah 53273',
+    kontak: '0822 2525 3151'
+  };
+  let dbProduk = [], dbPelanggan = [], dbTransaksi = [], keranjang = [];
+
+  const rp = n => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+  const waFormat = no => {
+    let s = String(no || '').replace(/\D/g, '');
+    if (s.startsWith('0')) s = '62' + s.slice(1);
+    return s;
+  };
+
+  async function apiCall(payload) {
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+    return await res.json();
+  }
+
+  async function doLogin() {
+    const username = document.getElementById('loginUser').value.trim();
+    const password = document.getElementById('loginPass').value.trim();
+    document.getElementById('loginErr').innerText = 'Memproses...';
+    const data = await apiCall({ action: 'login', username, password });
+    if (data.status === 'ok') {
+      currentUser = data.user;
+      storeInfo = data.store;
+      document.getElementById('loginView').classList.add('hidden');
+      document.getElementById('appView').classList.remove('hidden');
+      document.getElementById('userBadge').innerText = `${currentUser.nama_lengkap} (${currentUser.role.toUpperCase()})`;
+      loadAllData();
+      if (currentUser.role === 'sopir') switchTab('riwayat');
+      else if (currentUser.role === 'gudang') switchTab('stok');
+      else switchTab('kasir');
+    } else {
+      document.getElementById('loginErr').innerText = data.message;
+    }
+  }
+
+  function logout() {
+    currentUser = null;
+    document.getElementById('appView').classList.add('hidden');
+    document.getElementById('loginView').classList.remove('hidden');
+  }
+
+  function switchTab(tab) {
+    document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+    document.querySelectorAll('.nav button').forEach(el => el.classList.remove('active'));
+    document.getElementById('tab-' + tab).classList.remove('hidden');
+    document.getElementById('tabBtn-' + tab).classList.add('active');
+  }
+
+  async function loadAllData() {
+    const data = await apiCall({ action: 'getData', role: currentUser.role });
+    if (data.status === 'ok') {
+      dbProduk = data.produk || [];
+      dbPelanggan = data.pelanggan || [];
+      dbTransaksi = data.transaksi || [];
+      renderProdukKasir();
+      renderSelectPelanggan();
+      renderStok();
+      renderPelanggan();
+      renderRiwayat();
+    }
+  }
+
+  function renderProdukKasir() {
+    const q = document.getElementById('cariBarang').value.toLowerCase();
+    const tbody = document.getElementById('tbProdukKasir');
+    tbody.innerHTML = dbProduk
+      .filter(p => p.nama_barang.toLowerCase().includes(q) || p.kode_sku.toLowerCase().includes(q))
+      .map(p => `<tr>
+        <td><strong>${p.nama_barang}</strong><br><small style="color:var(--muted)">${p.kode_sku}</small></td>
+        <td>${p.stok_saat_ini} ${p.satuan_dasar}</td>
+        <td>${rp(p.harga_ecer)}</td>
+        <td><button class="btn-primary" style="padding:4px 8px;" onclick="addCart('${p.produk_id}')">+</button></td>
+      </tr>`).join('');
+  }
+
+  function addCart(id) {
+    const p = dbProduk.find(x => x.produk_id === id);
+    if (!p) return;
+    const exist = keranjang.find(x => x.produk_id === id);
+    if (exist) exist.qty += 1;
+    else keranjang.push({ produk_id: p.produk_id, nama_barang: p.nama_barang, harga: Number(p.harga_ecer), qty: 1, satuan: p.satuan_dasar });
+    renderKeranjang();
+  }
+
+  function renderKeranjang() {
+    const tbody = document.getElementById('tbKeranjang');
+    let total = 0;
+    tbody.innerHTML = keranjang.map((item, i) => {
+      const sub = item.qty * item.harga;
+      total += sub;
+      return `<tr>
+        <td>${item.nama_barang}</td>
+        <td><input type="number" min="1" value="${item.qty}" style="width:60px;" onchange="keranjang[${i}].qty=Number(this.value);renderKeranjang();"></td>
+        <td>${rp(sub)}</td>
+        <td><button class="btn-danger" style="padding:2px 6px;" onclick="keranjang.splice(${i},1);renderKeranjang();">x</button></td>
+      </tr>`;
+    }).join('');
+    document.getElementById('kTotalLabel').innerText = 'Total: ' + rp(total);
+  }
+
+  function renderSelectPelanggan() {
+    const sel = document.getElementById('pilihPelanggan');
+    sel.innerHTML = '<option value="">-- Pelanggan Umum / Baru --</option>' +
+      dbPelanggan.map(c => `<option value="${c.pelanggan_id}">${c.nama} (${c.no_wa})</option>`).join('');
+  }
+
+  function fillPelangganKasir() {
+    const id = document.getElementById('pilihPelanggan').value;
+    const c = dbPelanggan.find(x => x.pelanggan_id === id);
+    document.getElementById('kNama').value = c ? c.nama : '';
+    document.getElementById('kWa').value = c ? c.no_wa : '';
+    document.getElementById('kAlamat').value = c ? c.alamat_lengkap : '';
+    document.getElementById('kMaps').value = c ? c.link_maps : '';
+  }
+
+  async function prosesCheckout() {
+    if (keranjang.length === 0) return alert('Keranjang masih kosong!');
+    const total = keranjang.reduce((a, b) => a + (b.qty * b.harga), 0);
+    const metode = document.getElementById('kMetode').value;
+    const payload = {
+      action: 'createTransaksi',
+      pelanggan_id: document.getElementById('pilihPelanggan').value || 'UMUM',
+      nama_pelanggan: document.getElementById('kNama').value || 'Umum',
+      no_wa: document.getElementById('kWa').value,
+      alamat_kirim: document.getElementById('kAlamat').value,
+      link_maps: document.getElementById('kMaps').value,
+      total_belanja: total,
+      metode_bayar: metode,
+      status_bayar: metode === 'Bon/Piutang' ? 'BELUM LUNAS' : 'LUNAS',
+      status_kirim: document.getElementById('kKirim').value,
+      kasir: currentUser.nama_lengkap,
+      items: keranjang
+    };
+    const res = await apiCall(payload);
+    if (res.status === 'ok') {
+      cetakNotaThermal({ ...payload, no_nota: res.no_nota, tanggal: res.tanggal });
+      keranjang = [];
+      renderKeranjang();
+      loadAllData();
+    } else alert(res.message);
+  }
+
+  function cetakNotaThermal(trx) {
+    const items = typeof trx.items === 'string' ? JSON.parse(trx.items) : trx.items;
+    const html = `
+      <div style="text-align:center;">
+        <strong>${storeInfo.nama}</strong><br>
+        ${storeInfo.alamat}<br>
+        WA: ${storeInfo.kontak}<br>
+        ----------------------------
+      </div>
+      No: ${trx.no_nota}<br>
+      Plg: ${trx.nama_pelanggan}<br>
+      Bayar: ${trx.metode_bayar} (${trx.status_bayar})<br>
+      ----------------------------<br>
+      ${items.map(i => `${i.nama_barang}<br>${i.qty} x ${rp(i.harga)} = ${rp(i.qty*i.harga)}`).join('<br>')}
+      <br>----------------------------<br>
+      <strong>TOTAL: ${rp(trx.total_belanja)}</strong><br>
+      <div style="text-align:center; margin-top:8px;">Terima Kasih atas<br>Kunjungan Anda!</div>
+    `;
+    const area = document.getElementById('printArea');
+    area.innerHTML = html;
+    area.classList.remove('hidden');
+    window.print();
+    area.classList.add('hidden');
+  }
+
+  function renderStok() {
+    document.getElementById('tbStok').innerHTML = dbProduk.map(p => {
+      const low = Number(p.stok_saat_ini) <= Number(p.stok_min);
+      return `<tr>
+        <td>${p.kode_sku}</td>
+        <td><strong>${p.nama_barang}</strong></td>
+        <td>${p.satuan_dasar}</td>
+        <td>${rp(p.harga_ecer)}</td>
+        <td><span class="badge ${low ? 'badge-low' : 'badge-ok'}">${p.stok_saat_ini}</span></td>
+        <td><button class="btn-outline" style="padding:3px 8px;" onclick="restokPrompt('${p.produk_id}','${p.nama_barang}')">+ Stok</button></td>
+      </tr>`;
+    }).join('');
+  }
+
+  async function tambahProduk() {
+    const res = await apiCall({
+      action: 'saveProduk',
+      kode_sku: document.getElementById('pSku').value,
+      nama_barang: document.getElementById('pNama').value,
+      kategori: document.getElementById('pKat').value,
+      satuan_dasar: document.getElementById('pSat').value,
+      harga_modal: document.getElementById('pModal').value,
+      harga_ecer: document.getElementById('pEcer').value,
+      harga_grosir: document.getElementById('pGrosir').value,
+      stok_saat_ini: document.getElementById('pStok').value,
+      user: currentUser.nama_lengkap
+    });
+    alert(res.message);
+    loadAllData();
+  }
+
+  async function restokPrompt(id, nama) {
+    const qty = prompt(`Tambah stok masuk untuk ${nama}:`);
+    if (!qty || isNaN(qty)) return;
+    const ket = prompt('Keterangan (misal: Kulakan supplier):', 'Barang masuk');
+    const res = await apiCall({ action: 'adjustStok', produk_id: id, jenis: 'MASUK', qty: Number(qty), user: currentUser.nama_lengkap, keterangan: ket });
+    alert(res.message);
+    loadAllData();
+  }
+
+  function renderPelanggan() {
+    document.getElementById('tbPelanggan').innerHTML = dbPelanggan.map(c => `<tr>
+      <td><strong>${c.nama}</strong></td>
+      <td><a href="https://wa.me/${waFormat(c.no_wa)}" target="_blank">${c.no_wa}</a></td>
+      <td>${c.alamat_lengkap}</td>
+      <td>${c.link_maps ? `<a href="${c.link_maps}" target="_blank">📍 Buka Maps</a>` : '-'}</td>
+    </tr>`).join('');
+  }
+
+  async function tambahPelanggan() {
+    const res = await apiCall({
+      action: 'addPelanggan',
+      nama: document.getElementById('cNama').value,
+      no_wa: document.getElementById('cWa').value,
+      alamat_lengkap: document.getElementById('cAlamat').value,
+      link_maps: document.getElementById('cMaps').value
+    });
+    alert(res.message);
+    loadAllData();
+  }
+
+  function renderRiwayat() {
+    document.getElementById('tbRiwayat').innerHTML = dbTransaksi.map(t => {
+      const waLink = t.no_wa ? `https://wa.me/${waFormat(t.no_wa)}?text=${encodeURIComponent(`Halo ${t.nama_pelanggan}, terima kasih telah berbelanja di ${storeInfo.nama}.\nNo. Nota: ${t.no_nota}\nTotal: ${rp(t.total_belanja)}\nStatus: ${t.status_bayar} / ${t.status_kirim}`)}` : '#';
+      return `<tr>
+        <td><strong>${t.no_nota}</strong><br><small>${String(t.tanggal).slice(0,10)}</small></td>
+        <td>${t.nama_pelanggan}<br><small>${t.alamat_kirim || ''}</small></td>
+        <td>${rp(t.total_belanja)}</td>
+        <td><span class="badge ${t.status_kirim==='Terkirim'?'badge-ok':'badge-warn'}">${t.status_kirim}</span></td>
+        <td style="display:flex; gap:4px; flex-wrap:wrap;">
+          ${t.link_maps ? `<a href="${t.link_maps}" target="_blank"><button class="btn-outline" style="padding:3px 6px;">📍 Maps</button></a>` : ''}
+          ${t.no_wa ? `<a href="${waLink}" target="_blank"><button class="btn-success" style="padding:3px 6px;">WA</button></a>` : ''}
+          ${t.status_kirim !== 'Terkirim' ? `<button class="btn-primary" style="padding:3px 6px;" onclick="setTerkirim('${t.no_nota}')">✓ Terkirim</button>` : ''}
+        </td>
+      </tr>`;
+    }).join('');
+  }
+
+  async function setTerkirim(no_nota) {
+    const res = await apiCall({ action: 'updateKirim', no_nota, status_kirim: 'Terkirim', sopir: currentUser.nama_lengkap });
+    alert(res.message);
+    loadAllData();
+  }
+</script>
+</body>
+</html>
