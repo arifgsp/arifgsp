@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TB. GSP Sampang - POS & Stok</title>
+  <!-- Leaflet CSS untuk Peta Interaktif Gratis -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --primary: #1e3a8a;
+      --primary-light: #3b82f6;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --success: #16a34a;
+      --danger: #dc2626;
+      --warning: #d97706;
+    }
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    .hidden { display: none !important; }
+    button { cursor: pointer; border: none; border-radius: 6px; padding: 8px 14px; font-weight: 600; transition: 0.2s; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-light); }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-warning { background: var(--warning); color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-outline { background: #fff; border: 1px solid #cbd5e1; color: var(--text); }
+    input, select, textarea { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; margin-top: 4px; font-size: 14px; }
+    .input-group { display: flex; gap: 6px; align-items: stretch; margin-top: 6px; }
+    .input-group input { margin-top: 0; flex: 1; }
+    .input-group button { white-space: nowrap; padding: 8px 10px; font-size: 12px; }
+    .card { background: var(--card); border-radius: 10px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); margin-bottom: 16px; }
+    .topbar { background: var(--primary); color: #fff; padding: 12px 18px; display: flex; justify-content: space-between; align-items: center; }
+    .nav { display: flex; gap: 8px; padding: 10px 18px; background: #fff; border-bottom: 1px solid #e2e8f0; overflow-x: auto; }
+    .nav button { background: transparent; color: var(--muted); border-radius: 6px; white-space: nowrap; }
+    .nav button.active { background: #dbeafe; color: var(--primary); }
+    .container { max-width: 1100px; margin: 16px auto; padding: 0 14px; }
+    .grid-2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; }
+    @media(max-width: 768px){ .grid-2 { grid-template-columns: 1fr; } }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+    th { background: #f8fafc; font-weight: 600; }
+    .badge { padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; }
+    .badge-ok { background: #dcfce7; color: #166534; }
+    .badge-warn { background: #fef3c7; color: #92400e; }
+    .badge-low { background: #fee2e2; color: #991b1b; }
+    #loginView { max-width: 380px; margin: 80px auto; padding: 0 16px; }
+    .conn-status { font-size: 11px; margin-top: 12px; padding: 6px 10px; border-radius: 6px; text-align: center; }
+    .conn-ok { background: #dcfce7; color: #166534; }
+    .conn-err { background: #fee2e2; color: #991b1b; }
+    .conn-wait { background: #f1f5f9; color: #475569; }
+
+    /* Modal Peta */
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 9999; padding: 14px;
+    }
+    .modal-box {
+      background: #fff; border-radius: 12px; width: 100%; max-width: 560px;
+      overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+    }
+    .modal-header {
+      padding: 12px 16px; background: var(--primary); color: #fff;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .modal-body { padding: 12px; }
+    #mapContainer { width: 100%; height: 320px; border-radius: 8px; border: 1px solid #cbd5e1; }
+    .map-coord { font-size: 12px; color: var(--muted); margin: 8px 0; }
+    .modal-footer {
+      padding: 10px 14px; background: #f8fafc; border-top: 1px solid #e2e8f0;
+      display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap;
+    }
+
+    @media print {
+      body * { visibility: hidden; }
+      #printArea, #printArea * { visibility: visible; }
+      #printArea { position: absolute; left: 0; top: 0; width: 58mm; font-family: monospace; font-size: 11px; padding: 4px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- HALAMAN LOGIN -->
+  <div id="loginView">
+    <div class="card">
+      <h2 style="margin:0 0 4px; color:var(--primary);">TB. GSP Sampang</h2>
+      <p style="margin:0 0 16px; font-size:13px; color:var(--muted);">Sistem Penjualan & Stok Bangunan</p>
+      <label>Username</label>
+      <input type="text" id="loginUser" placeholder="Masukkan username" autocomplete="username">
+      <label style="display:block; margin-top:10px;">Password</label>
+      <input type="password" id="loginPass" placeholder="Masukkan password" autocomplete="current-password">
+      <button id="btnLogin" class="btn-primary" style="width:100%; margin-top:16px;" onclick="doLogin()">Masuk</button>
+      <p id="loginErr" style="color:var(--danger); font-size:12px; margin-top:8px; min-height:16px;"></p>
+      <div id="connStatus" class="conn-status conn-wait">Memeriksa koneksi ke server...</div>
+    </div>
+  </div>
+
+  <!-- HALAMAN UTAMA -->
+  <div id="appView" class="hidden">
+    <div class="topbar">
+      <div>
+        <strong>TB. GSP (Gunung Sari Putra) Sampang</strong>
+        <div style="font-size:11px; opacity:0.85;" id="userBadge"></div>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn-outline" style="padding:5px 10px; font-size:12px;" onclick="loadAllData()">↻ Muat Ulang</button>
+        <button class="btn-danger" style="padding:5px 10px; font-size:12px;" onclick="logout()">Keluar</button>
+      </div>
+    </div>
+
+    <div class="nav">
+      <button id="tabBtn-kasir" onclick="switchTab('kasir')">🛒 Kasir</button>
+      <button id="tabBtn-stok" onclick="switchTab('stok')">📦 Stok & Barang</button>
+      <button id="tabBtn-pelanggan" onclick="switchTab('pelanggan')">👥 Pelanggan</button>
+      <button id="tabBtn-riwayat" onclick="switchTab('riwayat')">🚚 Riwayat & Pengiriman</button>
+    </div>
+
+    <div class="container">
+      <!-- TAB KASIR -->
+      <div id="tab-kasir" class="tab-content hidden">
+        <div class="grid-2">
+          <div class="card">
+            <h3 style="margin-top:0;">Pilih Barang</h3>
+            <input type="text" id="cariBarang" placeholder="Cari nama / kode barang..." oninput="renderProdukKasir()">
+            <div style="max-height:420px; overflow-y:auto; margin-top:10px;">
+              <table>
+                <thead><tr><th>Barang</th><th>Stok</th><th>Ecer / Grosir</th><th></th></tr></thead>
+                <tbody id="tbProdukKasir"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3 style="margin-top:0;">Keranjang Penjualan</h3>
+            <label>Pelanggan</label>
+            <select id="pilihPelanggan" onchange="fillPelangganKasir()"></select>
+            <input type="text" id="kNama" placeholder="Nama Pelanggan / Umum" style="margin-top:6px;">
+            <input type="text" id="kWa" placeholder="No. WA (contoh: 08123456789)" style="margin-top:6px;">
+            <input type="text" id="kAlamat" placeholder="Alamat Pengiriman" style="margin-top:6px;">
+            <div class="input-group">
+              <input type="text" id="kMaps" placeholder="Link Google Maps lokasi rumah">
+              <button type="button" class="btn-primary" onclick="openMapPicker('kMaps')">🗺️ Pilih di Peta</button>
+            </div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:12px;">
+              <label style="font-size:13px; font-weight:600;">Tipe Harga:</label>
+              <select id="kTipeHarga" style="width:auto;" onchange="ubahTipeHargaKeranjang()">
+                <option value="ecer">Harga Ecer</option>
+                <option value="grosir">Harga Grosir / Tukang</option>
+              </select>
+            </div>
+
+            <table style="margin-top:8px;">
+              <thead><tr><th>Item</th><th>Qty</th><th>Subtotal</th><th></th></tr></thead>
+              <tbody id="tbKeranjang"></tbody>
+            </table>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px;">
+              <div>
+                <label style="font-size:12px;">Diskon (Rp)</label>
+                <input type="number" id="kDiskon" value="0" min="0" oninput="renderKeranjang()">
+              </div>
+              <div>
+                <label style="font-size:12px;">Ongkir (Rp)</label>
+                <input type="number" id="kOngkir" value="0" min="0" oninput="renderKeranjang()">
+              </div>
+            </div>
+
+            <div style="text-align:right; font-size:18px; font-weight:700; margin:12px 0 6px;" id="kTotalLabel">Total: Rp 0</div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+              <div>
+                <label style="font-size:12px;">Metode Bayar</label>
+                <select id="kMetode" onchange="toggleBayarInput()"><option>Tunai</option><option>Transfer</option><option>Bon/Piutang</option></select>
+              </div>
+              <div>
+                <label style="font-size:12px;">Pengiriman</label>
+                <select id="kKirim"><option value="Diambil">Diambil Sendiri</option><option value="Perlu Kirim">Perlu Dikirim</option></select>
+              </div>
+            </div>
+
+            <div id="boxBayarTunai" style="margin-top:8px;">
+              <label style="font-size:12px;">Uang Diterima (Rp)</label>
+              <input type="number" id="kBayar" placeholder="0" oninput="hitungKembalian()">
+              <div style="font-size:13px; font-weight:600; color:var(--primary); margin-top:4px; text-align:right;" id="kKembaliLabel">Kembalian: Rp 0</div>
+            </div>
+
+            <div id="boxDpBon" class="hidden" style="margin-top:8px;">
+              <label style="font-size:12px;">DP / Uang Muka (Rp)</label>
+              <input type="number" id="kDp" value="0" min="0" oninput="hitungKembalian()">
+              <div style="font-size:13px; font-weight:600; color:var(--danger); margin-top:4px; text-align:right;" id="kSisaLabel">Sisa Bon: Rp 0</div>
+            </div>
+
+            <button class="btn-success" style="width:100%; margin-top:12px; padding:10px;" onclick="prosesCheckout()">Simpan & Cetak Nota</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB STOK & BARANG -->
+      <div id="tab-stok" class="tab-content hidden">
+        <div class="card" id="formProdukBox">
+          <h3 style="margin-top:0;">Tambah Barang Baru</h3>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px,1fr)); gap:8px;">
+            <input id="pSku" placeholder="Kode SKU">
+            <input id="pNama" placeholder="Nama Barang">
+            <input id="pKat" placeholder="Kategori (Semen/Besi/dll)">
+            <input id="pSat" placeholder="Satuan (Sak/Kg/Pcs)">
+            <input id="pModal" type="number" placeholder="Harga Modal">
+            <input id="pEcer" type="number" placeholder="Harga Ecer">
+            <input id="pGrosir" type="number" placeholder="Harga Grosir">
+            <input id="pStok" type="number" placeholder="Stok Awal">
+          </div>
+          <button class="btn-primary" style="margin-top:10px;" onclick="tambahProduk()">+ Simpan Produk</button>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-top:0;">Daftar Stok Barang</h3>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead><tr><th>SKU</th><th>Nama Barang</th><th>Satuan</th><th>Harga Ecer</th><th>Harga Grosir</th><th>Stok</th><th>Aksi</th></tr></thead>
+              <tbody id="tbStok"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB PELANGGAN -->
+      <div id="tab-pelanggan" class="tab-content hidden">
+        <div class="card">
+          <h3 style="margin-top:0;">Tambah Pelanggan</h3>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px,1fr)); gap:8px;">
+            <input id="cNama" placeholder="Nama Lengkap / Proyek">
+            <input id="cWa" placeholder="No. WhatsApp">
+            <input id="cAlamat" placeholder="Alamat Rumah / Lokasi">
+          </div>
+          <div class="input-group" style="max-width:500px; margin-top:8px;">
+            <input id="cMaps" placeholder="Link Google Maps (Opsional)">
+            <button type="button" class="btn-primary" onclick="openMapPicker('cMaps')">🗺️ Pilih di Peta</button>
+          </div>
+          <button class="btn-primary" style="margin-top:10px;" onclick="tambahPelanggan()">+ Simpan Pelanggan</button>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0;">Daftar Pelanggan</h3>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead><tr><th>Nama</th><th>WhatsApp</th><th>Alamat</th><th>Lokasi</th></tr></thead>
+              <tbody id="tbPelanggan"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB RIWAYAT & PENGIRIMAN -->
+      <div id="tab-riwayat" class="tab-content hidden">
+        <div class="card">
+          <h3 style="margin-top:0;">Daftar Nota & Pengiriman</h3>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead><tr><th>No. Nota</th><th>Pelanggan</th><th>Total / Status</th><th>Status Kirim</th><th>Aksi</th></tr></thead>
+              <tbody id="tbRiwayat"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL PEMILIH TITIK PETA -->
+  <div id="mapModal" class="modal-overlay hidden">
+    <div class="modal-box">
+      <div class="modal-header">
+        <strong>Pilih Titik Lokasi Pengiriman</strong>
+        <button onclick="closeMapPicker()" style="background:transparent; color:#fff; padding:2px 6px; font-size:16px;">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="mapContainer"></div>
+        <div class="map-coord" id="mapCoordLabel">Ketuk peta atau geser pin ke lokasi rumah pelanggan.</div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-outline" onclick="useMyLocation()">📍 Lokasi Saya (GPS)</button>
+        <button type="button" class="btn-outline" onclick="closeMapPicker()">Batal</button>
+        <button type="button" class="btn-success" onclick="confirmMapPicker()">Gunakan Titik Ini</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- AREA CETAK NOTA THERMAL -->
+  <div id="printArea" class="hidden"></div>
+
+<!-- Leaflet JS untuk Peta Interaktif -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  const API_URL = 'https://script.google.com/macros/s/AKfycbzRc4-IjDYr08YvyYGDFIaqot5_9G4AGz7kulEJsmm43SvmE22yH-1C9xiI416m1Dxd/exec';
+
+  let currentUser = null;
+  let storeInfo = {
+    nama: 'TB. GSP (Gunung Sari Putra) Sampang',
+    alamat: 'Sampang Utara, Sampang, Kec. Sampang, Kabupaten Cilacap, Jawa Tengah 53273',
+    kontak: '0822 2525 3151'
+  };
+  let dbProduk = [], dbPelanggan = [], dbTransaksi = [], keranjang = [];
+  let grandTotalAktif = 0;
+
+  // Variabel Peta Leaflet
+  let mapInstance = null;
+  let mapMarker = null;
+  let mapTargetInputId = null;
+  let selectedLatLng = { lat: -7.5877, lng: 109.1886 };
+
+  const rp = n => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+  const waFormat = no => {
+    let s = String(no || '').replace(/\D/g, '');
+    if (s.startsWith('0')) s = '62' + s.slice(1);
+    return s;
+  };
+
+  // ========== FUNGSI PEMILIH TITIK PETA ==========
+  function openMapPicker(targetInputId) {
+    mapTargetInputId = targetInputId;
+    document.getElementById('mapModal').classList.remove('hidden');
+
+    const existingVal = document.getElementById(targetInputId).value || '';
+    const match = existingVal.match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
+    if (match) {
+      selectedLatLng = { lat: parseFloat(match[1]), lng: parseFloat(match[2]) };
+    }
+
+    setTimeout(() => {
+      if (!mapInstance) {
+        mapInstance = L.map('mapContainer').setView([selectedLatLng.lat, selectedLatLng.lng], 15);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '&copy; OpenStreetMap'
+        }).addTo(mapInstance);
+
+        mapMarker = L.marker([selectedLatLng.lat, selectedLatLng.lng], { draggable: true }).addTo(mapInstance);
+
+        mapMarker.on('dragend', () => {
+          const pos = mapMarker.getLatLng();
+          selectedLatLng = { lat: pos.lat, lng: pos.lng };
+          updateCoordLabel();
+        });
+
+        mapInstance.on('click', (e) => {
+          selectedLatLng = { lat: e.latlng.lat, lng: e.latlng.lng };
+          mapMarker.setLatLng(e.latlng);
+          updateCoordLabel();
+        });
+      } else {
+        mapInstance.invalidateSize();
+        mapInstance.setView([selectedLatLng.lat, selectedLatLng.lng], 15);
+        mapMarker.setLatLng([selectedLatLng.lat, selectedLatLng.lng]);
+      }
+      updateCoordLabel();
+    }, 150);
+  }
+
+  function updateCoordLabel() {
+    document.getElementById('mapCoordLabel').innerText =
+      `Koordinat terpilih: ${selectedLatLng.lat.toFixed(6)}, ${selectedLatLng.lng.toFixed(6)}`;
+  }
+
+  function useMyLocation() {
+    if (!navigator.geolocation) return alert('Browser Anda tidak mendukung fitur GPS.');
+    document.getElementById('mapCoordLabel').innerText = 'Mencari lokasi GPS...';
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        selectedLatLng = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        if (mapInstance && mapMarker) {
+          mapInstance.setView([selectedLatLng.lat, selectedLatLng.lng], 17);
+          mapMarker.setLatLng([selectedLatLng.lat, selectedLatLng.lng]);
+        }
+        updateCoordLabel();
+      },
+      err => {
+        alert('Gagal mengambil lokasi GPS: ' + err.message);
+        updateCoordLabel();
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  }
+
+  function confirmMapPicker() {
+    if (mapTargetInputId) {
+      const link = `https://www.google.com/maps?q=${selectedLatLng.lat.toFixed(6)},${selectedLatLng.lng.toFixed(6)}`;
+      document.getElementById(mapTargetInputId).value = link;
+    }
+    closeMapPicker();
+  }
+
+  function closeMapPicker() {
+    document.getElementById('mapModal').classList.add('hidden');
+  }
+
+  // ========== KONEKSI API ==========
+  async function checkConnection() {
+    const el = document.getElementById('connStatus');
+    try {
+      const res = await fetch(API_URL, { method: 'GET', redirect: 'follow' });
+      const data = await res.json();
+      if (data && data.status === 'ok') {
+        el.className = 'conn-status conn-ok';
+        el.innerText = '● Terhubung ke server TB. GSP Sampang';
+      } else {
+        throw new Error('Respons tidak sesuai');
+      }
+    } catch (err) {
+      el.className = 'conn-status conn-err';
+      el.innerText = '● Gagal terhubung ke server. Pastikan deployment Apps Script disetel ke "Anyone".';
+    }
+  }
+  checkConnection();
+
+  async function apiCall(payload) {
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload)
+    });
+    const text = await res.text();
+    try {
+      return JSON.parse(text);
+    } catch (e) {
+      throw new Error('Respons server bukan JSON. Pastikan Who has access = Anyone.');
+    }
+  }
+
+  async function doLogin() {
+    const username = document.getElementById('loginUser').value.trim();
+    const password = document.getElementById('loginPass').value.trim();
+    const errEl = document.getElementById('loginErr');
+    const btn = document.getElementById('btnLogin');
+
+    if (!username || !password) {
+      errEl.innerText = 'Username dan password wajib diisi.';
+      return;
+    }
+
+    btn.disabled = true;
+    btn.innerText = 'Memproses...';
+    errEl.innerText = '';
+
+    try {
+      const data = await apiCall({ action: 'login', username, password });
+      if (data.status === 'ok') {
+        currentUser = data.user;
+        storeInfo = data.store;
+        document.getElementById('loginView').classList.add('hidden');
+        document.getElementById('appView').classList.remove('hidden');
+        document.getElementById('userBadge').innerText = `${currentUser.nama_lengkap} (${currentUser.role.toUpperCase()})`;
+        loadAllData();
+        if (currentUser.role === 'sopir') switchTab('riwayat');
+        else if (currentUser.role === 'gudang') switchTab('stok');
+        else switchTab('kasir');
+      } else {
+        errEl.innerText = data.message || 'Login gagal.';
+      }
+    } catch (err) {
+      errEl.innerText = 'Error koneksi: ' + err.message;
+    } finally {
+      btn.disabled = false;
+      btn.innerText = 'Masuk';
+    }
+  }
+
+  document.getElementById('loginPass').addEventListener('keydown', e => {
+    if (e.key === 'Enter') doLogin();
+  });
+
+  function logout() {
+    currentUser = null;
+    document.getElementById('appView').classList.add('hidden');
+    document.getElementById('loginView').classList.remove('hidden');
+  }
+
+  function switchTab(tab) {
+    document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+    document.querySelectorAll('.nav button').forEach(el => el.classList.remove('active'));
+    document.getElementById('tab-' + tab).classList.remove('hidden');
+    document.getElementById('tabBtn-' + tab).classList.add('active');
+  }
+
+  async function loadAllData() {
+    try {
+      const data = await apiCall({ action: 'getData', role: currentUser.role });
+      if (data.status === 'ok') {
+        dbProduk = data.produk || [];
+        dbPelanggan = data.pelanggan || [];
+        dbTransaksi = data.transaksi || [];
+        renderProdukKasir();
+        renderSelectPelanggan();
+        renderStok();
+        renderPelanggan();
+        renderRiwayat();
+      }
+    } catch (err) {
+      alert('Gagal memuat data: ' + err.message);
+    }
+  }
+
+  function renderProdukKasir() {
+    const q = document.getElementById('cariBarang').value.toLowerCase();
+    const tbody = document.getElementById('tbProdukKasir');
+    tbody.innerHTML = dbProduk
+      .filter(p => String(p.nama_barang).toLowerCase().includes(q) || String(p.kode_sku).toLowerCase().includes(q))
+      .map(p => `<tr>
+        <td><strong>${p.nama_barang}</strong><br><small style="color:var(--muted)">${p.kode_sku}</small></td>
+        <td><span class="badge ${Number(p.stok_saat_ini)<=Number(p.stok_min)?'badge-low':'badge-ok'}">${p.stok_saat_ini} ${p.satuan_dasar}</span></td>
+        <td>${rp(p.harga_ecer)}<br><small style="color:var(--muted)">Grosir: ${rp(p.harga_grosir || p.harga_ecer)}</small></td>
+        <td><button class="btn-primary" style="padding:4px 8px;" onclick="addCart('${p.produk_id}')">+</button></td>
+      </tr>`).join('');
+  }
+
+  function addCart(id) {
+    const p = dbProduk.find(x => x.produk_id === id);
+    if (!p) return;
+    const stokTersedia = Number(p.stok_saat_ini || 0);
+    if (stokTersedia <= 0) return alert('Stok barang ini sedang habis!');
+    const tipe = document.getElementById('kTipeHarga').value;
+    const hargaPakai = tipe === 'grosir' ? Number(p.harga_grosir || p.harga_ecer) : Number(p.harga_ecer);
+
+    const exist = keranjang.find(x => x.produk_id === id);
+    if (exist) {
+      if (exist.qty + 1 > stokTersedia) return alert(`Stok maksimal untuk ${p.nama_barang} hanya ${stokTersedia} ${p.satuan_dasar}.`);
+      exist.qty += 1;
+    } else {
+      keranjang.push({
+        produk_id: p.produk_id,
+        nama_barang: p.nama_barang,
+        harga_ecer: Number(p.harga_ecer),
+        harga_grosir: Number(p.harga_grosir || p.harga_ecer),
+        harga: hargaPakai,
+        qty: 1,
+        stok_maks: stokTersedia,
+        satuan: p.satuan_dasar
+      });
+    }
+    renderKeranjang();
+  }
+
+  function ubahTipeHargaKeranjang() {
+    const tipe = document.getElementById('kTipeHarga').value;
+    keranjang.forEach(item => {
+      item.harga = tipe === 'grosir' ? item.harga_grosir : item.harga_ecer;
+    });
+    renderKeranjang();
+  }
+
+  function updateQtyKeranjang(i, val) {
+    const qty = Number(val);
+    const item = keranjang[i];
+    if (qty < 1) return;
+    if (qty > item.stok_maks) {
+      alert(`Stok maksimal untuk ${item.nama_barang} hanya ${item.stok_maks} ${item.satuan}.`);
+      item.qty = item.stok_maks;
+    } else {
+      item.qty = qty;
+    }
+    renderKeranjang();
+  }
+
+  function renderKeranjang() {
+    const tbody = document.getElementById('tbKeranjang');
+    let subtotal = 0;
+    tbody.innerHTML = keranjang.map((item, i) => {
+      const sub = item.qty * item.harga;
+      subtotal += sub;
+      return `<tr>
+        <td><strong>${item.nama_barang}</strong><br><small style="color:var(--muted)">${rp(item.harga)} / ${item.satuan}</small></td>
+        <td><input type="number" min="1" max="${item.stok_maks}" value="${item.qty}" style="width:60px;" onchange="updateQtyKeranjang(${i}, this.value)"></td>
+        <td>${rp(sub)}</td>
+        <td><button class="btn-danger" style="padding:2px 6px;" onclick="keranjang.splice(${i},1);renderKeranjang();">x</button></td>
+      </tr>`;
+    }).join('');
+
+    const diskon = Number(document.getElementById('kDiskon').value || 0);
+    const ongkir = Number(document.getElementById('kOngkir').value || 0);
+    grandTotalAktif = Math.max(0, subtotal - diskon + ongkir);
+    document.getElementById('kTotalLabel').innerText = 'Total: ' + rp(grandTotalAktif);
+    hitungKembalian();
+  }
+
+  function toggleBayarInput() {
+    const metode = document.getElementById('kMetode').value;
+    if (metode === 'Bon/Piutang') {
+      document.getElementById('boxBayarTunai').classList.add('hidden');
+      document.getElementById('boxDpBon').classList.remove('hidden');
+    } else {
+      document.getElementById('boxBayarTunai').classList.remove('hidden');
+      document.getElementById('boxDpBon').classList.add('hidden');
+    }
+    hitungKembalian();
+  }
+
+  function hitungKembalian() {
+    const metode = document.getElementById('kMetode').value;
+    if (metode === 'Bon/Piutang') {
+      const dp = Number(document.getElementById('kDp').value || 0);
+      const sisa = Math.max(0, grandTotalAktif - dp);
+      document.getElementById('kSisaLabel').innerText = 'Sisa Bon: ' + rp(sisa);
+    } else {
+      const bayar = Number(document.getElementById('kBayar').value || 0);
+      const kembali = bayar - grandTotalAktif;
+      const el = document.getElementById('kKembaliLabel');
+      if (bayar === 0) el.innerText = 'Kembalian: Rp 0';
+      else if (kembali >= 0) el.innerText = 'Kembalian: ' + rp(kembali);
+      else el.innerText = 'Kurang: ' + rp(Math.abs(kembali));
+    }
+  }
+
+  function renderSelectPelanggan() {
+    const sel = document.getElementById('pilihPelanggan');
+    sel.innerHTML = '<option value="">-- Pelanggan Umum / Baru --</option>' +
+      dbPelanggan.map(c => `<option value="${c.pelanggan_id}">${c.nama} (${c.no_wa})</option>`).join('');
+  }
+
+  function fillPelangganKasir() {
+    const id = document.getElementById('pilihPelanggan').value;
+    const c = dbPelanggan.find(x => x.pelanggan_id === id);
+    document.getElementById('kNama').value = c ? c.nama : '';
+    document.getElementById('kWa').value = c ? c.no_wa : '';
+    document.getElementById('kAlamat').value = c ? c.alamat_lengkap : '';
+    document.getElementById('kMaps').value = c ? c.link_maps : '';
+  }
+
+  async function prosesCheckout() {
+    if (keranjang.length === 0) return alert('Keranjang masih kosong!');
+    const metode = document.getElementById('kMetode').value;
+    const diskon = Number(document.getElementById('kDiskon').value || 0);
+    const ongkir = Number(document.getElementById('kOngkir').value || 0);
+    const dp = metode === 'Bon/Piutang' ? Number(document.getElementById('kDp').value || 0) : grandTotalAktif;
+    const bayar = Number(document.getElementById('kBayar').value || 0);
+    const catatanExtra = [];
+    if (diskon > 0) catatanExtra.push(`Diskon: ${rp(diskon)}`);
+    if (ongkir > 0) catatanExtra.push(`Ongkir: ${rp(ongkir)}`);
+
+    const payload = {
+      action: 'createTransaksi',
+      pelanggan_id: document.getElementById('pilihPelanggan').value || 'UMUM',
+      nama_pelanggan: document.getElementById('kNama').value || 'Umum',
+      no_wa: document.getElementById('kWa').value,
+      alamat_kirim: document.getElementById('kAlamat').value,
+      link_maps: document.getElementById('kMaps').value,
+      total_belanja: grandTotalAktif,
+      dp: dp,
+      metode_bayar: metode,
+      status_bayar: metode === 'Bon/Piutang' ? (dp >= grandTotalAktif ? 'LUNAS' : 'BELUM LUNAS') : 'LUNAS',
+      status_kirim: document.getElementById('kKirim').value,
+      kasir: currentUser.nama_lengkap,
+      catatan: catatanExtra.join(', '),
+      items: keranjang
+    };
+    const res = await apiCall(payload);
+    if (res.status === 'ok') {
+      cetakNotaThermal({ ...payload, no_nota: res.no_nota, tanggal: res.tanggal, bayar_tunai: bayar, diskon, ongkir });
+      keranjang = [];
+      document.getElementById('kDiskon').value = 0;
+      document.getElementById('kOngkir').value = 0;
+      document.getElementById('kBayar').value = '';
+      document.getElementById('kDp').value = 0;
+      renderKeranjang();
+      loadAllData();
+    } else alert(res.message);
+  }
+
+  function cetakNotaThermal(trx) {
+    const items = typeof trx.items_json === 'string' ? JSON.parse(trx.items_json) : (typeof trx.items === 'string' ? JSON.parse(trx.items) : trx.items || []);
+    const html = `
+      <div style="text-align:center;">
+        <strong>${storeInfo.nama}</strong><br>
+        ${storeInfo.alamat}<br>
+        WA: ${storeInfo.kontak}<br>
+        ----------------------------
+      </div>
+      No: ${trx.no_nota}<br>
+      Plg: ${trx.nama_pelanggan}<br>
+      Bayar: ${trx.metode_bayar} (${trx.status_bayar})<br>
+      ----------------------------<br>
+      ${items.map(i => `${i.nama_barang}<br>${i.qty} x ${rp(i.harga)} = ${rp(i.qty*i.harga)}`).join('<br>')}
+      <br>----------------------------<br>
+      ${trx.diskon ? `Diskon: -${rp(trx.diskon)}<br>` : ''}
+      ${trx.ongkir ? `Ongkir: +${rp(trx.ongkir)}<br>` : ''}
+      <strong>TOTAL: ${rp(trx.total_belanja)}</strong><br>
+      ${trx.metode_bayar === 'Bon/Piutang' ? `DP/Dibayar: ${rp(trx.total_dibayar || trx.dp || 0)}<br>Sisa: ${rp(Math.max(0, Number(trx.total_belanja) - Number(trx.total_dibayar || trx.dp || 0)))}<br>` : ''}
+      ${trx.bayar_tunai ? `Bayar: ${rp(trx.bayar_tunai)}<br>Kembali: ${rp(Math.max(0, trx.bayar_tunai - trx.total_belanja))}<br>` : ''}
+      <div style="text-align:center; margin-top:8px;">Terima Kasih atas<br>Kunjungan Anda!</div>
+    `;
+    const area = document.getElementById('printArea');
+    area.innerHTML = html;
+    area.classList.remove('hidden');
+    window.print();
+    area.classList.add('hidden');
+  }
+
+  function cetakSuratJalan(trx) {
+    const items = typeof trx.items_json === 'string' ? JSON.parse(trx.items_json) : (trx.items || []);
+    const html = `
+      <div style="text-align:center;">
+        <strong>SURAT JALAN</strong><br>
+        <strong>${storeInfo.nama}</strong><br>
+        WA: ${storeInfo.kontak}<br>
+        ----------------------------
+      </div>
+      No: ${trx.no_nota}<br>
+      Penerima: ${trx.nama_pelanggan}<br>
+      HP/WA: ${trx.no_wa || '-'}<br>
+      Alamat: ${trx.alamat_kirim || '-'}<br>
+      ----------------------------<br>
+      ${items.map(i => `[ ] ${i.nama_barang} (${i.qty} ${i.satuan || ''})`).join('<br>')}
+      <br>----------------------------<br>
+      <div style="display:flex; justify-content:space-between; margin-top:12px;">
+        <span>Sopir</span><span>Penerima</span>
+      </div>
+      <div style="height:28px;"></div>
+      <div style="display:flex; justify-content:space-between;">
+        <span>(_____)</span><span>(_____)</span>
+      </div>
+    `;
+    const area = document.getElementById('printArea');
+    area.innerHTML = html;
+    area.classList.remove('hidden');
+    window.print();
+    area.classList.add('hidden');
+  }
+
+  function renderStok() {
+    document.getElementById('tbStok').innerHTML = dbProduk.map(p => {
+      const low = Number(p.stok_saat_ini) <= Number(p.stok_min);
+      return `<tr>
+        <td>${p.kode_sku}</td>
+        <td><strong>${p.nama_barang}</strong></td>
+        <td>${p.satuan_dasar}</td>
+        <td>${rp(p.harga_ecer)}</td>
+        <td>${rp(p.harga_grosir || p.harga_ecer)}</td>
+        <td><span class="badge ${low ? 'badge-low' : 'badge-ok'}">${p.stok_saat_ini}</span></td>
+        <td><button class="btn-outline" style="padding:3px 8px;" onclick="restokPrompt('${p.produk_id}','${p.nama_barang}')">+ Stok</button></td>
+      </tr>`;
+    }).join('');
+  }
+
+  async function tambahProduk() {
+    const res = await apiCall({
+      action: 'saveProduk',
+      kode_sku: document.getElementById('pSku').value,
+      nama_barang: document.getElementById('pNama').value,
+      kategori: document.getElementById('pKat').value,
+      satuan_dasar: document.getElementById('pSat').value,
+      harga_modal: document.getElementById('pModal').value,
+      harga_ecer: document.getElementById('pEcer').value,
+      harga_grosir: document.getElementById('pGrosir').value,
+      stok_saat_ini: document.getElementById('pStok').value,
+      user: currentUser.nama_lengkap
+    });
+    alert(res.message);
+    loadAllData();
+  }
+
+  async function restokPrompt(id, nama) {
+    const qty = prompt(`Tambah stok masuk untuk ${nama}:`);
+    if (!qty || isNaN(qty)) return;
+    const ket = prompt('Keterangan (misal: Kulakan supplier):', 'Barang masuk');
+    const res = await apiCall({ action: 'adjustStok', produk_id: id, jenis: 'MASUK', qty: Number(qty), user: currentUser.nama_lengkap, keterangan: ket });
+    alert(res.message);
+    loadAllData();
+  }
+
+  function renderPelanggan() {
+    document.getElementById('tbPelanggan').innerHTML = dbPelanggan.map(c => `<tr>
+      <td><strong>${c.nama}</strong></td>
+      <td><a href="https://wa.me/${waFormat(c.no_wa)}" target="_blank">${c.no_wa}</a></td>
+      <td>${c.alamat_lengkap}</td>
+      <td>${c.link_maps ? `<a href="${c.link_maps}" target="_blank">📍 Buka Maps</a>` : '-'}</td>
+    </tr>`).join('');
+  }
+
+  async function tambahPelanggan() {
+    const res = await apiCall({
+      action: 'addPelanggan',
+      nama: document.getElementById('cNama').value,
+      no_wa: document.getElementById('cWa').value,
+      alamat_lengkap: document.getElementById('cAlamat').value,
+      link_maps: document.getElementById('cMaps').value
+    });
+    alert(res.message);
+    loadAllData();
+  }
+
+  function renderRiwayat() {
+    document.getElementById('tbRiwayat').innerHTML = dbTransaksi.map((t, idx) => {
+      const total = Number(t.total_belanja || 0);
+      const dibayar = Number(t.total_dibayar !== '' && t.total_dibayar !== undefined ? t.total_dibayar : (t.status_bayar === 'LUNAS' ? total : 0));
+      const sisa = Math.max(0, total - dibayar);
+      const isBatal = String(t.status_bayar).toUpperCase() === 'BATAL';
+      const waLink = t.no_wa ? `https://wa.me/${waFormat(t.no_wa)}?text=${encodeURIComponent(`Halo ${t.nama_pelanggan}, terima kasih telah berbelanja di ${storeInfo.nama}.\nNo. Nota: ${t.no_nota}\nTotal: ${rp(total)}\nStatus: ${t.status_bayar}${sisa>0?` (Sisa: ${rp(sisa)})`:''} / ${t.status_kirim}`)}` : '#';
+      return `<tr>
+        <td><strong>${t.no_nota}</strong><br><small>${String(t.tanggal).slice(0,10)}</small></td>
+        <td>${t.nama_pelanggan}<br><small>${t.alamat_kirim || ''}</small></td>
+        <td>
+          ${rp(total)}<br>
+          <span class="badge ${isBatal ? 'badge-low' : (t.status_bayar==='LUNAS'?'badge-ok':'badge-warn')}">${t.status_bayar}</span>
+          ${!isBatal && sisa > 0 ? `<br><small style="color:var(--danger)">Sisa: ${rp(sisa)}</small>` : ''}
+        </td>
+        <td><span class="badge ${t.status_kirim==='Terkirim'?'badge-ok':'badge-warn'}">${t.status_kirim}</span></td>
+        <td style="display:flex; gap:4px; flex-wrap:wrap;">
+          <button class="btn-outline" style="padding:3px 6px;" onclick="cetakNotaThermal(dbTransaksi[${idx}])">🖨️ Nota</button>
+          <button class="btn-outline" style="padding:3px 6px;" onclick="cetakSuratJalan(dbTransaksi[${idx}])">📄 SJ</button>
+          ${t.link_maps ? `<a href="${t.link_maps}" target="_blank"><button class="btn-outline" style="padding:3px 6px;">📍 Maps</button></a>` : ''}
+          ${t.no_wa ? `<a href="${waLink}" target="_blank"><button class="btn-success" style="padding:3px 6px;">WA</button></a>` : ''}
+          ${!isBatal && sisa > 0 && currentUser.role !== 'sopir' ? `<button class="btn-warning" style="padding:3px 6px;" onclick="bayarPiutangPrompt('${t.no_nota}', ${sisa})">Rp Bayar</button>` : ''}
+          ${!isBatal && t.status_kirim !== 'Terkirim' ? `<button class="btn-primary" style="padding:3px 6px;" onclick="setTerkirim('${t.no_nota}')">✓ Terkirim</button>` : ''}
+          ${!isBatal && (currentUser.role === 'owner' || currentUser.role === 'kasir') ? `<button class="btn-danger" style="padding:3px 6px;" onclick="batalNotaPrompt('${t.no_nota}')">Batal</button>` : ''}
+        </td>
+      </tr>`;
+    }).join('');
+  }
+
+  async function bayarPiutangPrompt(no_nota, sisa) {
+    const nom = prompt(`Masukkan nominal pembayaran untuk nota ${no_nota}\n(Sisa tagihan: ${rp(sisa)}):`, sisa);
+    if (!nom || isNaN(nom) || Number(nom) <= 0) return;
+    const metode = prompt('Metode pembayaran (Tunai / Transfer):', 'Tunai') || 'Tunai';
+    const res = await apiCall({
+      action: 'bayarPiutang',
+      no_nota,
+      nominal: Number(nom),
+      metode,
+      penerima: currentUser.nama_lengkap,
+      keterangan: 'Pembayaran dari aplikasi'
+    });
+    alert(res.message);
+    loadAllData();
+  }
+
+  async function batalNotaPrompt(no_nota) {
+    const alasan = prompt(`Masukkan alasan pembatalan nota ${no_nota} (Wajib):`);
+    if (!alasan || !alasan.trim()) return alert('Pembatalan dibatalkan karena alasan kosong.');
+    const res = await apiCall({
+      action: 'batalTransaksi',
+      no_nota,
+      alasan: alasan.trim(),
+      user: currentUser.nama_lengkap
+    });
+    alert(res.message);
+    loadAllData();
+  }
+
+  async function setTerkirim(no_nota) {
+    const res = await apiCall({ action: 'updateKirim', no_nota, status_kirim: 'Terkirim', sopir: currentUser.nama_lengkap });
+    alert(res.message);
+    loadAllData();
+  }
+</script>
+</body>
+</html>
